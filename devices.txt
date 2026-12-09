@@ -1,0 +1,5 @@
+# name,ip
+router,192.168.1.1
+iphone,192.168.1.151
+this_pc,192.168.1.235
+google_dns,8.8.8.8
