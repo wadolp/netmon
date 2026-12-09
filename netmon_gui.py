@@ -41,7 +41,7 @@ SCAN_EVERY = 5               # seconds between nmap scans
 PING_EVERY = 5               # seconds between pings to Google DNS
 SPEED_EVERY = 300            # seconds between automatic speed tests (5 min)
 SPEED_TEST_SECONDS = 3       # how long each half (download / upload) runs
-SPEED_STREAMS = 4            # parallel connections (more = more accurate on fast lines)
+SPEED_STREAMS = 2            # parallel connections (more = more accurate on fast lines)
 MISSES_BEFORE_OFFLINE = 3    # scans a device must miss before it counts as dropped
 MAX_SPEED_POINTS = 10        # tests shown on the speed graph
 MAX_PING_POINTS = 60         # pings shown on the latency graph (60 x 5s = 5 min)
@@ -51,7 +51,7 @@ NAMES_FILE = "names.txt"
 EVENTS_FILE = "events.csv"
 SPEED_FILE = "speedtests.csv"
 # Cloudflare's public speed-test endpoints (the same ones speed.cloudflare.com uses)
-DOWN_URL = "https://speed.cloudflare.com/__down?bytes=25000000"
+DOWN_URL = "https://speed.cloudflare.com/__down?bytes=100000000"
 UP_URL = "https://speed.cloudflare.com/__up"
 # -------------------------------------------------------------------------
 
@@ -301,7 +301,10 @@ def speed_loop():
                        [ts.isoformat(timespec="seconds"), f"{down:.2f}", f"{up:.2f}"])
         except Exception as e:
             with STATE.lock:
-                STATE.speed_status = f"speed test failed: {e}"
+                if "429" in str(e):
+                    STATE.speed_status = "rate limited by CloudFlare - pausing 30 min"
+                else:
+                    STATE.speed_status = f"speed test failed: {e}"
         with STATE.lock:
             STATE.speed_running = False
         next_auto = time.time() + SPEED_EVERY
