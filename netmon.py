@@ -14,7 +14,6 @@ Stop:  Ctrl+C
 No installs needed. Works on Windows, Mac, Linux, and Raspberry Pi.
 """
 
-import speedtest
 import csv
 import os
 import platform
@@ -22,6 +21,8 @@ import re
 import subprocess
 import time
 from datetime import datetime
+
+import speedcheck
 
 # ---- settings you can change -------------------------------------------
 DEVICES_FILE = "devices.txt"
@@ -50,6 +51,9 @@ def load_devices(path):
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
+            if "," not in line:
+                print(f"Skipping malformed line in {path}: {line!r} (expected name,ip)")
+                continue
             name, ip = [part.strip() for part in line.split(",", 1)]
             devices.append((name, ip))
     return devices
@@ -62,7 +66,10 @@ def ping(ip):
     else:
         cmd = ["ping", "-c", "1", "-W", str(PING_TIMEOUT), ip]
 
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=PING_TIMEOUT + 3)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
     if result.returncode != 0:
         return None
 
@@ -82,11 +89,8 @@ def log_event(name, ip, status, latency):
                          name, ip, status, latency if latency is not None else ""])
 
 def run_speedtest():
-    st = speedtest.Speedtest()
-    st.get_best_server()
-    down = st.download() / 1_000_000
-    up = st.upload() / 1_000_000
-    return down, up, st.results.ping
+    """Quick speed test (no extra installs). Returns a speedcheck.SpeedResult."""
+    return speedcheck.run_speedtest()
 
 def main():
     devices = load_devices(DEVICES_FILE)
@@ -105,10 +109,13 @@ def main():
 
             # Log only when something changes (or the first time we see it)
             if last_status.get(name) != status:
-                if last_status.get(name) != None:
+                if last_status.get(name) is not None:
                     print("running speed test")
-                    down, up, dog = run_speedtest()
-                    print(f"Download speed : {down} Mbps Upload speed : {up} Mbps additional info {dog}")
+                    r = run_speedtest()
+                    if r.ok:
+                        print(f"Download speed: {r.download:.1f} Mbps   Upload speed: {r.upload:.1f} Mbps")
+                    else:
+                        print(f"Speed test failed: {r.error}")
                     print(f" ****Alert: {name} went {status} ****")
                 log_event(name, ip, status, latency)
                 last_status[name] = status
